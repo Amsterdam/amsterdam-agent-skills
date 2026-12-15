@@ -85,7 +85,8 @@ Reference files are loaded on-demand (`read references/foo.md`), so they can be 
 
 1. Create `skills/<skill-name>/SKILL.md` with frontmatter and instructions
 2. Add `references/` directory if the skill needs supporting detail files
-3. Update the Skills table in `README.md`
+3. Add a plugin entry to `.claude-plugin/marketplace.json` (`name` = skill name, `source` = `./skills/<skill-name>`), then run `claude plugin validate .`
+4. Update the Skills table in `README.md`
 
 ### Naming Conventions
 
@@ -109,6 +110,7 @@ Reference files are loaded on-demand (`read references/foo.md`), so they can be 
 - [ ] Tables used for lookup-style content instead of long prose
 - [ ] Main SKILL.md is under 700 lines
 - [ ] README.md skills table is up to date
+- [ ] Skill is listed in `.claude-plugin/marketplace.json`
 
 ## Language
 

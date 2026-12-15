@@ -22,6 +22,41 @@ npx skills add amsterdam/amsterdam-agent-skills -a github-copilot
 npx skills add amsterdam/amsterdam-agent-skills --list
 ```
 
+## Claude Code plugin marketplace
+
+This repo is also a Claude Code plugin marketplace named `amsterdam`. Each skill is its own plugin, so you install only what you need, and Claude Code can keep it up to date.
+
+```bash
+# Add the marketplace once
+claude plugin marketplace add amsterdam/amsterdam-agent-skills
+
+# Install the skills you need
+claude plugin install amsterdam-design-system@amsterdam
+claude plugin install amsterdam-stijl@amsterdam
+claude plugin install developers-amsterdam@amsterdam
+```
+
+Auto-update is off by default for marketplaces that are not Anthropic's. Turn it on in `/plugin` → **Marketplaces** → `amsterdam`.
+
+To have a project offer these skills to everyone who opens it, commit this to the project's `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "amsterdam": {
+      "source": { "source": "github", "repo": "amsterdam/amsterdam-agent-skills" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "amsterdam-design-system@amsterdam": true,
+    "developers-amsterdam@amsterdam": true
+  }
+}
+```
+
+Claude Code applies it only after the developer trusts the folder.
+
 ## Manual Setup
 
 Each skill lives in `skills/<name>/SKILL.md`. How you load them depends on your tool:
@@ -61,7 +96,8 @@ skills/                         # The skills themselves
 
 1. Create `skills/my-skill/SKILL.md` with a clear description and instructions
 2. Add reference files in `skills/my-skill/references/` if needed
-3. Update this README table
+3. Add a plugin entry for it to `.claude-plugin/marketplace.json`
+4. Update this README table
 
 ## License
 

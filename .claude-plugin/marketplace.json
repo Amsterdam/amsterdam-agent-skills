@@ -1,0 +1,28 @@
+{
+  "name": "amsterdam",
+  "owner": {
+    "name": "Innovation team, Gemeente Amsterdam",
+    "url": "https://github.com/Amsterdam/amsterdam-agent-skills"
+  },
+  "description": "Open-source agent skills by the Municipality of Amsterdam: design system, writing style and engineering standards.",
+  "plugins": [
+    {
+      "name": "amsterdam-design-system",
+      "source": "./skills/amsterdam-design-system",
+      "description": "Gemeente Amsterdam design system (ADS): React components, --ams-* tokens, Grid layout, modes, Tailwind v4 bridge.",
+      "license": "EUPL-1.2"
+    },
+    {
+      "name": "amsterdam-stijl",
+      "source": "./skills/amsterdam-stijl",
+      "description": "Amsterdam writing style: Heldere Taal (B1), Eenvoudige Taal (A2), inclusive language, tone of voice.",
+      "license": "EUPL-1.2"
+    },
+    {
+      "name": "developers-amsterdam",
+      "source": "./skills/developers-amsterdam",
+      "description": "Gemeente Amsterdam engineering standards: approved stacks, Git workflow, testing, security-by-design, AI Act, WCAG 2.1 AA.",
+      "license": "EUPL-1.2"
+    }
+  ]
+}
