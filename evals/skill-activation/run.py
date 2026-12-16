@@ -136,6 +136,11 @@ def claude_call(cwd: Path, prompt: str, session_id: str | None, args, arm: str, 
     return events
 
 
+def is_failed(events: list[dict]) -> bool:
+    """A session counts as failed on a harness error (timeout, cut off) or a result flagged as an error."""
+    return any(e.get("type") == "harness_error" or (e.get("type") == "result" and e.get("is_error")) for e in events)
+
+
 def session_of(events: list[dict]) -> str | None:
     sid = None
     for e in events:
@@ -157,7 +162,7 @@ def run_one(sc: dict, arm: str, skills: dict, trace: Path, args) -> list[dict]:
             if not session:
                 break
         trace.parent.mkdir(parents=True, exist_ok=True)
-        failed = any(e.get("type") == "harness_error" or (e.get("type") == "result" and e.get("is_error")) for e in all_events)
+        failed = is_failed(all_events)
         if failed:  # keep it for inspection, but under a name that is not counted as done, so a re-run retries it
             trace = trace.with_name(trace.name + ".failed")
         trace.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in all_events), encoding="utf-8")

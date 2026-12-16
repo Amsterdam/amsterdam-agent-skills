@@ -67,7 +67,7 @@ def build(s: suite_mod.Suite) -> Path:
                                   "gkey": (model, key[1], key[2])})
             cells[(sc["id"], key)] = {"data": cell_data(render.parse_turns(cur[0])), "kind": kind, "turns": render.parse_turns(cur[0])}
 
-    order = sorted(cols, key=lambda k: (k[0] != "opus", k[0] != "sonnet", k[0], k[1], k[2], k[3] != "base", k[4]))
+    order = sorted(cols, key=lambda k: (render.model_rank(k[0]), k[1], k[2], k[3] != "base", k[4]))
 
     # ---- header rows
     def span(items, keyf):

@@ -23,10 +23,18 @@ from pathlib import Path
 import suite as suite_mod
 
 # Claude Code reports cost in USD. Pages show euros, converted at this rate (override: SKILLBENCH_EUR_PER_USD).
+DEFAULT_EUR_PER_USD = 0.92
 try:
-    EUR_PER_USD = float(os.environ.get("SKILLBENCH_EUR_PER_USD", "0.92"))
+    EUR_PER_USD = float(os.environ.get("SKILLBENCH_EUR_PER_USD", DEFAULT_EUR_PER_USD))
 except ValueError:
-    EUR_PER_USD = 0.92
+    EUR_PER_USD = DEFAULT_EUR_PER_USD
+
+# Models are listed in this order on the pages; any other model comes after, alphabetically.
+MODEL_ORDER = ("opus", "sonnet")
+
+
+def model_rank(m: str) -> tuple:
+    return (MODEL_ORDER.index(m) if m in MODEL_ORDER else len(MODEL_ORDER), m)
 
 
 def eur(usd: float) -> str:
@@ -414,7 +422,7 @@ def render_scenario(s: suite_mod.Suite, sc: dict, skill_text: str = "all", out_d
     for a in arms:
         by_model.setdefault(model_of(a.name), []).append(a)
     sections, hashes = [], set()
-    for m in sorted(by_model, key=lambda m: (m != "opus", m != "sonnet", m)):
+    for m in sorted(by_model, key=model_rank):
         infos = {a: arm_info(s, a) for a in by_model[m]}
         for i in infos.values():
             if i["hash"]:
@@ -513,7 +521,7 @@ def render_index(s: suite_mod.Suite) -> Path:
     scenarios = suite_mod.load_scenarios(s)
     arm_names = sorted({d.name for sc in scenarios if (s.runs / sc["id"]).is_dir()
                         for d in (s.runs / sc["id"]).iterdir() if d.is_dir() and not d.name.startswith("_")},
-                       key=lambda n: (model_of(n) != "opus", model_of(n), KIND_ORDER.get(kind_of(n), 9), n))
+                       key=lambda n: (model_rank(model_of(n)), KIND_ORDER.get(kind_of(n), 9), n))
     rows, shifts = [], {}
     for sc in scenarios:
         sdir = s.runs / sc["id"]

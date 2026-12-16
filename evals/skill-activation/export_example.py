@@ -45,9 +45,9 @@ def export(s, a, out) -> None:
     bad = [re.escape(getpass.getuser()), r"[A-Za-z]:\\Users\\", r"/home/[a-z]", r"AppData"]
     for rel, src in pages.items():
         text = src.read_text(encoding="utf-8")
-        for m in re.finditer(r"href='([^'/]+)/report\.html'", text):
-            if m.group(1) not in a.scenario:
-                text = text.replace(m.group(0), "")
+        # links to scenarios that are not part of the example become plain text
+        text = re.sub(r"<a href='([^'/]+)/report\.html'>(.*?)</a>",
+                      lambda m: m.group(0) if m.group(1) in a.scenario else m.group(2), text)
         for pat in bad:
             if re.search(pat, text, re.I):
                 raise SystemExit(f"{rel}: contains something that looks personal ({pat}); not exported")
