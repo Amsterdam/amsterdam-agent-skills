@@ -63,6 +63,10 @@ skills/                         # The skills themselves
 2. Add reference files in `skills/my-skill/references/` if needed
 3. Update this README table
 
+## Testing skills
+
+The harness in [`evals/skill-activation/`](evals/skill-activation/) runs realistic developer prompts through headless Claude Code and shows whether a skill fires, what it does and what it costs, per skill text version. See its [README](evals/skill-activation/README.md).
+
 ## License
 
 Licensed under the [European Union Public Licence v1.2](LICENSE) (EU-PL v1.2).
