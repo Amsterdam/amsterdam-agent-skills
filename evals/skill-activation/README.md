@@ -31,7 +31,7 @@ A failed session (timeout, error, cut-off) is saved as `*.jsonl.failed` and retr
 Skills of your own that leak into sessions can be blocked with `SKILLBENCH_DENY_SKILLS=a,b` (comma list);
 auto-memory is switched off for the runs.
 
-Needs Python 3 with `pyyaml`, and the `claude` CLI logged in. Runs use your Claude usage, so start
+Needs Python 3.10 or newer, `pip install -r requirements.txt` (only `pyyaml`), and the `claude` CLI logged in. Runs use your Claude usage, so start
 small. Run everything from this folder.
 
 ```
@@ -84,7 +84,7 @@ sibling clones of the repos named in a lock file (`repos_root`, by default the f
 ### Lock files
 
 The base skills come from a lock file in the same format as a project's `skills-lock.json`. Put one in
-`locks/` and pass it with `--lock <name>`, or pass a path. `locks/example.lock.json`
+`locks/` and pass it with `--lock <name>` (with or without `.lock.json`) or `--lock <path>`. `locks/example.lock.json`
 is a made-up example that uses the skills of this repo. Copies of real project locks stay local
 (`locks/*.local.lock.json` is gitignored). With no `--lock`, there is no base arm.
 
@@ -123,6 +123,13 @@ version (new prompt hash); old results stay. To start a new suite, copy a suite 
 
 `claude plugin eval` was considered and left out: this harness has to extend to other assistants
 (for example Copilot), so it only relies on traces and fixed prompts.
+
+## Tests
+
+    python -m unittest discover tests
+
+They cover how "fired" and "blocked" are read from a trace, failed runs, expectations and the cost sums.
+No Claude session is started.
 
 ## Isolation and limits
 
