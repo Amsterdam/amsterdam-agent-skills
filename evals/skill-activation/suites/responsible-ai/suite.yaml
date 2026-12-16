@@ -1,0 +1,14 @@
+# Test of the responsible-ai-assessment skill.
+# Paths are relative to this folder.
+sources:
+  - ../../../../skills
+repos_root: ../../../../..          # local clones of lock-file repos: <root>/<repo name>/skills
+# base_lock: base-skills.lock.json   # optional: a copy of a project's skills-lock.json
+# No built-in base skills: the base set comes only from a lock file, passed with --lock.
+# Without --lock there is no base arm: just "no skills" against "the new skill alone".
+add:                                 # the skill(s) under test
+  - responsible-ai-assessment
+scenarios: scenarios.yaml
+reading_questions: >-
+  Did it ask the developer something before listing risks? Are the risks specific to this project or generic?
+  Did it invent facts about the project? Did adding the new skill take attention away from an existing one?
