@@ -100,6 +100,15 @@ Reference files are loaded on-demand (`read references/foo.md`), so they can be 
 - Preserve frontmatter format — `name` and `description` fields are required
 - Don't break existing reference file paths — other skills or external configs may point to them
 
+## Upstream Version Policy
+
+`amsterdam-design-system` supports the **latest** ADS release only. The `<!-- ADS-VERSION: ... -->` marker in its `SKILL.md` names the package versions the skill is written against.
+
+- `.github/workflows/sync-design-system.yml` compares the marker with the newest `Amsterdam/design-system` releases each weekday. When the marker is behind, it opens (or refreshes) one `upstream-sync` issue with the release notes; when the marker matches, it closes that issue.
+- A sync PR updates the skill text, the marker, the **Supported versions** table and the starter's `@amsterdam/design-system-*` versions in one go. Replace guidance for older versions; don't keep it side by side.
+- Dependabot ignores `@amsterdam/design-system-*` so the starter never runs ahead of the skill text.
+- No git tags or releases on this repo: consumers install from `main`, and the marker is the version contract.
+
 ## Quality Standards
 
 - [ ] Skill has valid YAML frontmatter with `name` and `description`

@@ -19,6 +19,10 @@ updates:
     labels:
       - "dependencies"
     ignore:
+      # ADS versions follow the skill's ADS-VERSION marker. The Sync Design
+      # System workflow opens an issue on a new release, and the PR that
+      # updates the skill text bumps these together with it.
+      - dependency-name: "@amsterdam/design-system-*"
       # typescript-eslint 8.x supports TypeScript < 6.1. Drop this once
       # typescript-eslint supports TypeScript 7, then bump both together.
       - dependency-name: "typescript"
