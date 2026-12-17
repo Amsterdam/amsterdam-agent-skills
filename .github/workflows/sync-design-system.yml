@@ -1,169 +1,171 @@
 name: Sync Design System
 
+# The skill supports the latest ADS release only. The ADS-VERSION marker in
+# SKILL.md records which versions the skill text is written against; this
+# workflow compares it with the newest upstream release of each package.
+#
+#   marker behind upstream -> open one issue (or refresh the open one)
+#   marker matches upstream -> close the open issue, if any
+#
+# No stored state: updating the marker in the sync PR is what resolves it.
+
 on:
   schedule:
     - cron: "0 7 * * 1-5" # weekdays only
   workflow_dispatch: {}
 
 permissions:
+  contents: read
   issues: write
+
+concurrency:
+  group: sync-design-system
+  cancel-in-progress: false
+
+env:
+  SKILL_FILE: skills/amsterdam-design-system/SKILL.md
+  UPSTREAM: Amsterdam/design-system
+  LABELS: upstream-sync,skill:amsterdam-design-system
 
 jobs:
   check-upstream:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Ensure labels exist
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for label_json in \
             '{"name":"copilot","color":"1d76db","description":"Copilot coding agent pickup"}' \
             '{"name":"upstream-sync","color":"0e8a16","description":"Auto-created upstream monitoring issue"}' \
             '{"name":"skill:amsterdam-design-system","color":"e99695","description":"Amsterdam Design System skill"}'; do
-            name=$(echo "$label_json" | jq -r .name)
-            gh label create "$name" \
+            gh label create "$(jq -r .name <<<"$label_json")" \
               --repo "$GITHUB_REPOSITORY" \
-              --color "$(echo "$label_json" | jq -r .color)" \
-              --description "$(echo "$label_json" | jq -r .description)" 2>/dev/null || true
+              --color "$(jq -r .color <<<"$label_json")" \
+              --description "$(jq -r .description <<<"$label_json")" 2>/dev/null || true
           done
 
-      - name: Detect upstream changes
-        id: detect
-        env:
-          GH_TOKEN: ${{ secrets.SYNC_PAT }}
+      - name: Compare skill marker with upstream releases
+        id: compare
         run: |
-          # Read state from repo variable (requires PAT with Variables permission).
-          # `gh api` prints the error body to stdout on failure (e.g. a 404 when the
-          # variable does not exist yet), so only keep the output when the call succeeds
-          # and the value looks like an ISO-8601 timestamp. Anything else means "no state".
-          if STORED=$(gh api "repos/${GITHUB_REPOSITORY}/actions/variables/DESIGN_SYSTEM_LAST_RELEASE" --jq '.value' 2>/dev/null); then
-            :
-          else
-            echo "::warning::Could not read DESIGN_SYSTEM_LAST_RELEASE (missing variable or SYNC_PAT lacks Variables permission)"
-            STORED=""
+          MARKER=$(grep -oE '<!-- ADS-VERSION: [^>]* -->' "$SKILL_FILE" || true)
+          if [ -z "$MARKER" ]; then
+            echo "::error file=$SKILL_FILE::ADS-VERSION marker not found"
+            exit 1
           fi
-          if ! [[ "$STORED" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
-            [ -n "$STORED" ] && echo "::warning::Ignoring invalid stored value: $STORED"
-            STORED=""
-          fi
+          echo "Marker: $MARKER"
 
-          # Fetch recent non-draft releases
-          RELEASES=$(gh api "repos/Amsterdam/design-system/releases?per_page=100" --jq \
-            '[.[] | select(.draft == false)]')
+          # Non-draft, non-prerelease releases. Tags look like design-system-<pkg>-v<semver>.
+          gh api --paginate "repos/$UPSTREAM/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false)' \
+            | jq -s '.' > /tmp/releases.json
 
-          if [ "$(echo "$RELEASES" | jq 'length')" -eq 0 ]; then
-            echo "No releases found upstream"
-            echo "action=none" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          ver_gt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
 
-          if [ -z "$STORED" ]; then
-            echo "No stored state — seeding with the newest upstream release date"
-            NEWEST=$(echo "$RELEASES" | jq -r '[.[].published_at] | sort | last')
-            echo "action=seed" >> "$GITHUB_OUTPUT"
-            echo "newest_date=$NEWEST" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          : > /tmp/notes.md
+          : > /tmp/table.md
+          BEHIND=""
+          # marker key -> upstream package name
+          for pair in tokens:tokens react:react css:css assets:assets icons:react-icons; do
+            key=${pair%%:*}; pkg=${pair#*:}
+            current=$(grep -oE "(^|[ :])${key}=[0-9]+\.[0-9]+\.[0-9]+" <<<"$MARKER" | cut -d= -f2)
+            if [ -z "$current" ]; then
+              echo "::error file=$SKILL_FILE::marker has no ${key}= version"
+              exit 1
+            fi
 
-          # Filter releases published after stored date (compare as epoch seconds, not strings)
-          NEW=$(echo "$RELEASES" | jq --arg since "$STORED" \
-            '($since | fromdateiso8601) as $s | [.[] | select((.published_at | fromdateiso8601) > $s)]')
-          COUNT=$(echo "$NEW" | jq 'length')
+            versions=$(jq -r --arg p "design-system-${pkg}-v" \
+              '.[].tag_name | select(startswith($p)) | ltrimstr($p)' /tmp/releases.json \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
+            latest=$(tail -1 <<<"$versions")
+            if [ -z "$latest" ]; then
+              echo "::warning::no upstream releases found for $pkg"
+              continue
+            fi
 
-          if [ "$COUNT" -eq 0 ]; then
-            echo "No new releases since $STORED"
-            echo "action=none" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+            status="up to date"
+            if ver_gt "$latest" "$current"; then
+              status="**behind**"
+              BEHIND="${BEHIND:+$BEHIND, }${pkg} ${current} → ${latest}"
+              # Release notes for every version after the one the skill supports, oldest first
+              for v in $versions; do
+                ver_gt "$v" "$current" || continue
+                jq -r --arg t "design-system-${pkg}-v${v}" \
+                  '.[] | select(.tag_name == $t)
+                   | "### [`\(.tag_name)`](\(.html_url))\n\n\(.body // "No release notes." | split("\n") | map(if startswith("#") then "#" + . else . end) | join("\n") | .[0:3000])\n"' \
+                  /tmp/releases.json >> /tmp/notes.md
+              done
+            fi
+            printf '| `@amsterdam/design-system-%s` | %s | %s | %s |\n' "$pkg" "$current" "$latest" "$status" >> /tmp/table.md
+          done
 
-          echo "Found $COUNT new release(s)"
-          echo "action=notify" >> "$GITHUB_OUTPUT"
+          cat /tmp/table.md
+          echo "behind=$BEHIND" >> "$GITHUB_OUTPUT"
 
-          # Build release summary
-          echo "$NEW" | jq -r '.[] | "### [`\(.tag_name)`](\(.html_url))\n\n\(.body // "No release notes." | .[0:2000])\n\n---\n"' > /tmp/release_summary.md
-
-          RELEASE_LIST=$(echo "$NEW" | jq -r '.[].tag_name' | paste -sd ', ' -)
-          echo "release_list=$RELEASE_LIST" >> "$GITHUB_OUTPUT"
-
-          NEWEST=$(echo "$NEW" | jq -r '[.[].published_at] | sort | last')
-          echo "newest_date=$NEWEST" >> "$GITHUB_OUTPUT"
-
-      - name: Check for duplicate issue
-        if: steps.detect.outputs.action == 'notify'
-        id: dedup
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Find open sync issue
+        id: issue
         run: |
-          EXISTING=$(gh issue list \
-            --repo "$GITHUB_REPOSITORY" \
-            --label "upstream-sync,skill:amsterdam-design-system" \
-            --state open \
-            --json number \
-            --jq 'length')
+          NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABELS" --state open \
+            --json number --jq '.[0].number // empty')
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
-          if [ "$EXISTING" -gt 0 ]; then
-            echo "Open issue already exists, skipping"
-            echo "duplicate=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "duplicate=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Create issue
-        if: steps.detect.outputs.action == 'notify' && steps.dedup.outputs.duplicate != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_LIST: ${{ steps.detect.outputs.release_list }}
+      - name: Close issue when the skill is current
+        if: steps.compare.outputs.behind == '' && steps.issue.outputs.number != ''
         run: |
-          TODAY=$(date -u +%Y-%m-%d)
+          gh issue close "${{ steps.issue.outputs.number }}" --repo "$GITHUB_REPOSITORY" \
+            --comment "The ADS-VERSION marker in \`$SKILL_FILE\` matches the latest upstream releases. Closing."
 
-          printf '## Upstream Changes Detected\n\n' > /tmp/issue_body.md
-          printf 'New release(s) in [`Amsterdam/design-system`](https://github.com/Amsterdam/design-system): **%s**\n\n' "$RELEASE_LIST" >> /tmp/issue_body.md
-          printf '## Release Details\n\n' >> /tmp/issue_body.md
-          cat /tmp/release_summary.md >> /tmp/issue_body.md
-          cat >> /tmp/issue_body.md <<'BODY'
+      - name: Open or refresh issue when the skill is behind
+        if: steps.compare.outputs.behind != ''
+        env:
+          BEHIND: ${{ steps.compare.outputs.behind }}
+          NUMBER: ${{ steps.issue.outputs.number }}
+        run: |
+          {
+            printf '<!-- generated by .github/workflows/sync-design-system.yml; edits are overwritten -->\n\n'
+            printf 'The `amsterdam-design-system` skill supports the **latest** ADS release only.\n'
+            printf 'Upstream [`%s`](https://github.com/%s/releases) has moved past the versions in the skill marker.\n\n' "$UPSTREAM" "$UPSTREAM"
+            printf '| Package | Skill | Latest | Status |\n|---|---|---|---|\n'
+            cat /tmp/table.md
+            cat <<'BODY'
 
-          ## Skill Files to Review
+          ## Definition of done
 
-          - [ ] `skills/amsterdam-design-system/SKILL.md`
-          - [ ] `skills/amsterdam-design-system/references/components.md`
-          - [ ] `skills/amsterdam-design-system/references/tokens.md`
-          - [ ] `skills/amsterdam-design-system/references/icons.md`
-          - [ ] `skills/amsterdam-design-system/references/layout-patterns.md`
-          - [ ] `skills/amsterdam-design-system/references/tailwind-bridge.md`
+          - [ ] Skill text updated for every change below (new, changed, deprecated or removed components, props, tokens, icons, layout)
+          - [ ] Guidance for versions older than the latest removed, not kept side by side
+          - [ ] `<!-- ADS-VERSION: ... -->` marker and the **Supported versions** table in `SKILL.md` set to the latest versions, with today's date
+          - [ ] `@amsterdam/design-system-*` versions in `assets/starter-vite-react/package.json` set to the same versions; `bun install && bun run build && bun run lint && bun run fmt:check` passes
+          - [ ] `references/icons.md` regenerated if `react-icons` changed
 
-          ## What to Look For
+          Merging the PR that updates the marker closes this issue on the next run.
 
-          - New, changed, or deprecated components
-          - Updated design tokens or CSS custom properties
-          - New icons or icon naming changes
-          - Breaking changes that affect skill guidance
-          - New layout or spacing patterns
+          ## Files
 
-          ## Instructions
+          - `skills/amsterdam-design-system/SKILL.md`
+          - `skills/amsterdam-design-system/references/` (components, tokens, icons, layout-patterns, tailwind-bridge)
+          - `skills/amsterdam-design-system/assets/starter-vite-react/`
 
-          1. Read the release notes above
-          2. Check the upstream repo for detailed changes
-          3. Update each skill file where the release impacts existing guidance
-          4. Do NOT remove existing patterns that still work — only add, update, or mark deprecated
-          5. Keep the same file structure and formatting conventions
+          The ADS MCP server and Storybook in `SKILL.md` show the current API; check props there instead of guessing.
+
+          ## Release notes
+
           BODY
+            cat /tmp/notes.md
+          } > /tmp/issue_body.md
 
-          gh issue create \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "upstream-sync: design-system releases — $TODAY" \
-            --body-file /tmp/issue_body.md \
-            --label "copilot,upstream-sync,skill:amsterdam-design-system"
+          # Issue bodies are capped at 65536 characters
+          if [ "$(wc -c < /tmp/issue_body.md)" -gt 65000 ]; then
+            head -c 64000 /tmp/issue_body.md > /tmp/issue_trim.md
+            printf '\n\n_Release notes truncated; see the upstream releases page._\n' >> /tmp/issue_trim.md
+            mv /tmp/issue_trim.md /tmp/issue_body.md
+          fi
 
-      - name: Update state
-        if: >-
-          steps.detect.outputs.action == 'seed' ||
-          (steps.detect.outputs.action == 'notify' && steps.dedup.outputs.duplicate != 'true')
-        env:
-          GH_TOKEN: ${{ secrets.SYNC_PAT }}
-          NEWEST_DATE: ${{ steps.detect.outputs.newest_date }}
-        run: |
-          # Create or update repo variable (requires PAT with Variables permission)
-          gh api "repos/${GITHUB_REPOSITORY}/actions/variables/DESIGN_SYSTEM_LAST_RELEASE" \
-            --method PATCH -f value="$NEWEST_DATE" 2>/dev/null \
-          || gh api "repos/${GITHUB_REPOSITORY}/actions/variables" \
-            --method POST -f name="DESIGN_SYSTEM_LAST_RELEASE" -f value="$NEWEST_DATE"
+          TITLE="ADS sync: ${BEHIND}"
+          if [ -n "$NUMBER" ]; then
+            gh issue edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file /tmp/issue_body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body-file /tmp/issue_body.md --label "copilot,$LABELS"
+          fi
