@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "skills": {
+    "amsterdam-design-system": {
+      "source": "Amsterdam/amsterdam-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/amsterdam-design-system/SKILL.md"
+    },
+    "amsterdam-stijl": {
+      "source": "Amsterdam/amsterdam-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/amsterdam-stijl/SKILL.md"
+    }
+  }
+}

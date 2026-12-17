@@ -28,6 +28,8 @@ skills/
     └── references/             # Optional — supporting detail files
 ```
 
+Outside `skills/`, `evals/skill-activation/` holds a harness that tests whether skills fire and what they do (see its README). It is a tool, not a skill.
+
 ## Skill Format
 
 Every skill lives in `skills/<skill-name>/` and **must** have a `SKILL.md` at its root.
@@ -120,4 +122,6 @@ Reference files are loaded on-demand (`read references/foo.md`), so they can be 
 
 Skills are plain Markdown files consumed by AI tools; there is no repo-level build step.
 
-The one exception is `skills/amsterdam-design-system/assets/starter-vite-react/`, a runnable Bun + Vite starter. Dependabot keeps its `package.json` current. After changing it, verify with `bun install && bun run build && bun run lint && bun run fmt:check` from that directory (don't commit `bun.lock` or `node_modules/`).
+One exception among the skills is `skills/amsterdam-design-system/assets/starter-vite-react/`, a runnable Bun + Vite starter. Dependabot keeps its `package.json` current. After changing it, verify with `bun install && bun run build && bun run lint && bun run fmt:check` from that directory (don't commit `bun.lock` or `node_modules/`).
+
+The harness in `evals/skill-activation/` is Python 3.10+ with one dependency (`pyyaml`, see its `requirements.txt`). Run its tests from that folder with `python -m unittest discover tests`; they start no Claude session.

@@ -1,0 +1,6 @@
+runs/
+# only the made-up example lock is meant to be committed; real project locks stay local
+locks/*
+!locks/example.lock.json
+# unscreened export work files
+examples/**/_tmp/
